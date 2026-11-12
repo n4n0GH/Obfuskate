@@ -3,12 +3,21 @@
 Censor private information in images and PDF documents on KDE Plasma.
 A Kirigami counterpart to GNOME's [Obfuscate](https://apps.gnome.org/Obfuscate/).
 
+![Obfuskate with a blurred line and two black bars](docs/images/screenshot.png)
+
 - **Black Bar** (Ctrl+1) and **Blur** (Ctrl+2): drag over the area to hide
 - Undo and redo, zoom (Ctrl+wheel), copy the result, paste a screenshot, drop a file
 - Opens images and PDF documents; PDF pages are saved as flat pictures, so no
   text survives under a bar
 - Always saves a copy (`name-censored.ext`); the original is never changed
 - Right-click a file in Dolphin → **Censor Private Information…**
+
+## Documentation
+
+[docs/](docs/README.md) has the details: [using Obfuskate](docs/usage.md)
+(including what a censored file does and does not protect), the
+[architecture](docs/architecture.md), the [interface](docs/interface.md),
+[development](docs/development.md) and [releasing](docs/releasing.md).
 
 ## Installing
 
@@ -62,16 +71,5 @@ A Flatpak can be built with
 
 ## Releasing
 
-Publishing a GitHub release for a tag starting with `v` runs
-`.github/workflows/flatpak.yml`: it builds the Flatpak, attaches
-`obfuskate.flatpak` to the release, and publishes the Flatpak repository to
-GitHub Pages. Before that, set the version in `CMakeLists.txt` and add a
-`<release>` to `data/io.github.n4n0gh.obfuskate.metainfo.xml`.
-
-The repository needs, once: Pages enabled with *GitHub Actions* as its source;
-the `github-pages` environment allowing deployments from `main` and from tags
-matching `v*`; and the secret `FLATPAK_GPG_PRIVATE_KEY` (ASCII-armoured, no
-passphrase) for signing. Without the secret the repository is published
-unsigned.
-
-Licensed under GPL-3.0-or-later.
+Publishing a GitHub release for a tag starting with `v` builds the Flatpak
+and publishes it; see [docs/releasing.md](docs/releasing.md).

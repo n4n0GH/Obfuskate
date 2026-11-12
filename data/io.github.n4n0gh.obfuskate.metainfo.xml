@@ -25,6 +25,12 @@
   </categories>
   <developer id="io.github.n4n0gh"><name>The Obfuskate contributors</name></developer>
   <url type="homepage">https://github.com/n4n0GH/Obfuskate</url>
+  <screenshots>
+    <screenshot type="default">
+      <caption>A blurred line and two black bars over private details</caption>
+      <image>https://raw.githubusercontent.com/n4n0GH/Obfuskate/main/docs/images/screenshot.png</image>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.0" date="2026-11-12"/>
