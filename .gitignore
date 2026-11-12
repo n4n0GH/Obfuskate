@@ -1,0 +1,6 @@
+build/
+.flatpak-builder/
+/build-flatpak/
+/repo/
+/site/
+*.flatpak

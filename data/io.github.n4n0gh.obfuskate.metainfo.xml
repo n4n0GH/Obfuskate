@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.n4n0gh.obfuskate</id>
+  <name>Obfuskate</name>
+  <summary>Censor private information</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <description>
+    <p>Obfuskate hides private details in images and PDF documents before they are shared. Drag over an area to cover it with a black bar or to blur it beyond recognition.</p>
+    <ul>
+      <li>Opens images, screenshots from the clipboard, and PDF documents</li>
+      <li>Saves a censored copy and never changes the original file</li>
+      <li>Saves PDF pages as flat pictures, so no text survives under a bar</li>
+      <li>Available from the context menu of the Dolphin file manager</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.n4n0gh.obfuskate.desktop</launchable>
+  <provides>
+    <binary>obfuskate</binary>
+  </provides>
+  <categories>
+    <category>Graphics</category>
+    <category>Utility</category>
+  </categories>
+  <developer id="io.github.n4n0gh"><name>The Obfuskate contributors</name></developer>
+  <url type="homepage">https://github.com/n4n0GH/Obfuskate</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-12"/>
+  </releases>
+</component>

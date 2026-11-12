@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Service
+MimeType=image/*;application/pdf;
+Actions=censor;
+X-KDE-Priority=TopLevel
+
+[Desktop Action censor]
+Name=Censor Private Information…
+Icon=io.github.n4n0gh.obfuskate
+Exec=@KDE_INSTALL_FULL_BINDIR@/obfuskate %f

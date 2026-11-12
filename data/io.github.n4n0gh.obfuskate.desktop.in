@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Obfuskate
+GenericName=Image Censoring Tool
+Comment=Censor private information in images and documents
+Exec=@KDE_INSTALL_FULL_BINDIR@/obfuskate %f
+Icon=io.github.n4n0gh.obfuskate
+Terminal=false
+Categories=Qt;KDE;Graphics;
+Keywords=Censor;Redact;Obfuscate;Blur;Private;Image;PDF;
+MimeType=image/png;image/jpeg;image/webp;image/bmp;image/gif;image/tiff;image/avif;image/heif;image/heic;image/jxl;image/svg+xml;application/pdf;
+StartupWMClass=obfuskate
+X-KDE-FormFactor=desktop;tablet;handset;
