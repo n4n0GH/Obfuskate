@@ -7,8 +7,8 @@ SPDX-License-Identifier: CC0-1.0
 
 | Page | What it covers |
 | --- | --- |
-| [Using Obfuskate](usage.md) | Opening files, the two tools, saving, keyboard shortcuts, and what a censored file does and does not protect |
-| [Architecture](architecture.md) | The parts, how a document is held and changed, how PDF documents are read and written |
+| [Using Obfuskate](usage.md) | Opening files, the two tools, saving, searchable PDF documents, keyboard shortcuts, and what a censored file does and does not protect |
+| [Architecture](architecture.md) | The parts, how a document is held and changed, how PDF documents are read and written, how a saved one is made searchable |
 | [Interface](interface.md) | The QML file, where each control lives, and the design rules it follows |
 | [Development](development.md) | Building, the Flatpak, trying changes, conventions, how to add things |
 | [Releasing](releasing.md) | Making a release, what the workflow does with it, the Flatpak repository and its signing key |
@@ -20,7 +20,7 @@ fit together and why.
 
 ## The code at a glance
 
-About 1,400 lines: C++20 for the document and the drawing, QML (Kirigami) for
+About 1,700 lines: C++20 for the document and the drawing, QML (Kirigami) for
 the interface.
 
 ```

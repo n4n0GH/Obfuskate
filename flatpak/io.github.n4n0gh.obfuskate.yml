@@ -21,6 +21,8 @@ finish-args:
   # copy is offered next to the original. Files elsewhere still open, through
   # the portal. No network access: nothing leaves the system.
   - --filesystem=home
+  # Where Tesseract finds its languages; its CMake build has no default.
+  - --env=TESSDATA_PREFIX=/app/share/tessdata
 
 cleanup:
   - /include
@@ -80,6 +82,67 @@ modules:
       - /bin/pdftops
       - /bin/pdftotext
       - /bin/pdfunite
+
+  # Reads pictures for Tesseract. The runtime has neither of the two.
+  - name: leptonica
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_PROG=OFF
+      - -DSW_BUILD=OFF
+    sources:
+      - type: archive
+        url: https://github.com/DanBloomberg/leptonica/releases/download/1.87.0/leptonica-1.87.0.tar.gz
+        sha256: c73363397f96eb1295602bf44d708a994ad42046c791bf03ea0505d829bdb6a7
+
+  # Provides tesseract, which reads the text of censored pages when a PDF
+  # document is saved as searchable. Only the library and that one tool are
+  # built. Several are run at once, so it does not use threads of its own.
+  - name: tesseract
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_SHARED_LIBS=ON
+      - -DBUILD_TRAINING_TOOLS=OFF
+      - -DGRAPHICS_DISABLED=ON
+      - -DDISABLE_CURL=ON
+      - -DDISABLE_ARCHIVE=ON
+      - -DOPENMP_BUILD=OFF
+      - -DSW_BUILD=OFF
+    sources:
+      - type: archive
+        url: https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.4.tar.gz
+        sha256: a8dbf8b8c8ee427ff6ad1d99116502feaf59440af1adb893caf60a6576826cf4
+
+  # The languages Tesseract can read here. The sandbox has no network, so
+  # none can be fetched later: another language is another entry in this
+  # list, with the name of its file in tessdata_fast.
+  - name: tessdata
+    buildsystem: simple
+    build-commands:
+      - install -Dm644 -t /app/share/tessdata *.traineddata
+    sources:
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/eng.traineddata
+        sha256: 7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/deu.traineddata
+        sha256: 19d219bbb6672c869d20a9636c6816a81eb9a71796cb93ebe0cb1530e2cdb22d
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/fra.traineddata
+        sha256: ced037562e8c80c13122dece28dd477d399af80911a28791a66a63ac1e3445ca
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/spa.traineddata
+        sha256: 6f2e04d02774a18f01bed44b1111f2cd7f3ba7ac9dc4373cd3f898a40ea6b464
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/ita.traineddata
+        sha256: b8f89e1e785118dac4d51ae042c029a64edb5c3ee42ef73027a6d412748d8827
+      - type: file
+        url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/por.traineddata
+        sha256: c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb
 
   - name: obfuskate
     buildsystem: cmake-ninja

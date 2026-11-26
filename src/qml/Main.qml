@@ -34,6 +34,7 @@ Kirigami.ApplicationWindow {
     Settings {
         property alias width: root.width
         property alias height: root.height
+        property alias searchablePdf: searchableAction.checked
     }
 
     // Runs `action` now, or after asking what to do with unsaved changes
@@ -126,7 +127,7 @@ Kirigami.ApplicationWindow {
             i18nc("File type filter", "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)"),
             i18nc("File type filter", "PDF document (*.pdf)")
         ]
-        onAccepted: doc.save(selectedFile, root.page)
+        onAccepted: doc.save(selectedFile, root.page, searchableAction.checked)
         onRejected: root.pendingAction = null
     }
 
@@ -327,6 +328,21 @@ Kirigami.ApplicationWindow {
                 enabled: !doc.busy
                 displayHint: Kirigami.DisplayHint.AlwaysHide
                 onTriggered: root.guard(() => doc.openClipboard())
+            },
+            Kirigami.Action {
+                id: searchableAction
+                text: i18nc("@action:button Option to read the text of the pages when saving a PDF document", "Make Saved PDF Searchable")
+                icon.name: "edit-select-text"
+                tooltip: i18nc("@info:tooltip", "Read the text that is still visible when saving a PDF document, so that it can be searched and selected. Nothing is read from under a bar or a blurred area.")
+                checkable: true
+                enabled: !doc.busy
+                displayHint: Kirigami.DisplayHint.AlwaysHide
+                // Says at once what is missing, rather than when saving
+                onTriggered: {
+                    if (checked && !doc.checkTextRecognition()) {
+                        checked = false;
+                    }
+                }
             },
             Kirigami.Action {
                 text: i18nc("@action:button", "About Obfuskate")

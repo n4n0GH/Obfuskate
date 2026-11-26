@@ -15,7 +15,7 @@ lists the rules that shaped it.
 | Where | What | How |
 | --- | --- | --- |
 | Header, leading end | Open…, Save As…, Copy, Undo, Redo | A `Kirigami.ActionToolBar` as the page's `titleDelegate`, in place of a title |
-| Header, trailing end | Black Bar, Blur; Paste and About in the ⋮ menu | The page's `actions` |
+| Header, trailing end | Black Bar, Blur; Paste, Make Saved PDF Searchable and About in the ⋮ menu | The page's `actions` |
 | Below the header | Error messages | A `Kirigami.InlineMessage` as the page's `header` |
 | Middle | The picture | `viewport`: a `PageView`, a `MouseArea` and two scroll bars |
 | Middle, nothing open | "Open an image or PDF document to censor" | `Kirigami.PlaceholderMessage` with Open… as its button |
@@ -41,6 +41,12 @@ at a QML action produces warnings.
 
 The two tools are checkable actions in a `QQC2.ActionGroup`, which keeps
 exactly one of them checked. `root.tool` is derived from which one is.
+
+**Make Saved PDF Searchable** is a checkable action too. Its state is passed
+to `Document.save()` and kept in the `Settings` item. Switching it on calls
+`Document.checkTextRecognition()`; when the tool for it is missing, the
+message says so and the action is unchecked again, rather than every later
+save failing.
 
 ## State
 
@@ -114,6 +120,7 @@ From the design guide, the ones that decided something here:
 - **An empty window explains itself** and offers the next step.
 - **Anything longer than a second shows progress**, with numbers when they
   are known ("Page 3 of 12").
-- **The window size is remembered**; nothing else needs to be.
+- **The window size is remembered**, and so is whether saved PDF documents
+  are made searchable; nothing else needs to be.
 - **Every command is reachable by keyboard** and has a visible control.
   Drawing the area itself needs a pointer.

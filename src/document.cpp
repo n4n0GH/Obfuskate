@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "document.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QImageReader>
 #include <QImageWriter>
+#include <QLocale>
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QPageLayout>
@@ -14,10 +17,15 @@
 #include <QPainter>
 #include <QPdfWriter>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QThread>
 #include <QTimer>
+#include <QXmlStreamReader>
+
+#include <algorithm>
 
 #include <KLocalizedString>
 
@@ -29,6 +37,47 @@ namespace
 // print readable, low enough to keep long documents manageable.
 constexpr int PdfDpi = 200;
 constexpr int ScreenDpi = 96;
+
+// Pages are read by several tesseract processes at once, each kept to one
+// thread: that is quicker than fewer processes with several threads each.
+constexpr int MaxRecognitionJobs = 8;
+
+// The name tesseract knows a language by. Mostly that is the three-letter
+// code, with a few exceptions.
+QString recognitionLanguage(const QLocale &locale)
+{
+    switch (locale.language()) {
+    case QLocale::Chinese:
+        return locale.script() == QLocale::TraditionalHanScript ? u"chi_tra"_s : u"chi_sim"_s;
+    case QLocale::NorwegianBokmal:
+    case QLocale::NorwegianNynorsk:
+        return u"nor"_s;
+    default:
+        break;
+    }
+    const QString code = QLocale::languageToCode(locale.language(), QLocale::ISO639Part2T);
+    return code.isEmpty() ? QLocale::languageToCode(locale.language(), QLocale::ISO639Part3) : code;
+}
+
+// The numbers of one property in the title of an hOCR element, which looks
+// like "bbox 161 126 726 188; baseline 0.002 -14; x_size 62"
+QList<qreal> hocrProperty(QStringView title, QLatin1StringView name)
+{
+    const QList<QStringView> parts = title.split(u';');
+    for (QStringView part : parts) {
+        part = part.trimmed();
+        if (part.size() <= name.size() || !part.startsWith(name) || part[name.size()] != u' ') {
+            continue;
+        }
+        QList<qreal> numbers;
+        const QList<QStringView> values = part.mid(name.size()).split(u' ', Qt::SkipEmptyParts);
+        for (const QStringView value : values) {
+            numbers.append(value.toDouble());
+        }
+        return numbers;
+    }
+    return {};
+}
 }
 
 Document::Document(QObject *parent)
@@ -43,6 +92,7 @@ Document::~Document()
         m_process->kill();
         m_process->waitForFinished(1000);
     }
+    stopRecognition();
 }
 
 void Document::setBusy(const QString &text, int done, int total)
@@ -326,7 +376,7 @@ QUrl Document::suggestedSaveUrl() const
     return QUrl::fromLocalFile(QDir(folder).filePath(name));
 }
 
-void Document::save(const QUrl &url, int currentPage)
+void Document::save(const QUrl &url, int currentPage, bool searchable)
 {
     if (!loaded() || busy()) {
         return;
@@ -342,6 +392,11 @@ void Document::save(const QUrl &url, int currentPage)
         path += u'.' + suffix;
     }
 
+    searchable = searchable && suffix == "pdf"_L1;
+    if (searchable && !checkTextRecognition()) {
+        return;
+    }
+
     m_saveFile = std::make_unique<QSaveFile>(path);
     if (!m_saveFile->open(QIODevice::WriteOnly)) {
         m_saveFile.reset();
@@ -350,12 +405,12 @@ void Document::save(const QUrl &url, int currentPage)
     }
 
     if (suffix == "pdf"_L1) {
-        // One page per turn of the event loop, so the window stays responsive
-        m_pdf = std::make_unique<QPdfWriter>(m_saveFile.get());
-        m_pdf->setCreator(u"Obfuskate"_s);
-        m_savePage = 0;
-        setBusy(i18n("Saving document…"), 0, m_pages.size());
-        QTimer::singleShot(0, this, &Document::savePdfStep);
+        m_words.clear();
+        if (searchable) {
+            startRecognition(); // goes on to startPdf() once every page is read
+        } else {
+            startPdf();
+        }
         return;
     }
 
@@ -380,6 +435,230 @@ void Document::save(const QUrl &url, int currentPage)
     finishSave(writer.write(image));
 }
 
+bool Document::checkTextRecognition()
+{
+    m_languages.clear();
+
+    QProcess list;
+    list.setProcessChannelMode(QProcess::MergedChannels);
+    list.start(u"tesseract"_s, {u"--list-langs"_s});
+    if (!list.waitForStarted(5000)) {
+        Q_EMIT failed(i18n("Making a PDF document searchable needs the “tesseract” tool, which is not installed. Install the tesseract-ocr package, or switch off “Make Saved PDF Searchable”."));
+        return false;
+    }
+    list.waitForFinished(10000);
+
+    // One name per line after a heading. "osd" and "equ" are not languages:
+    // they find out which way up a page is, and read formulas.
+    static const QRegularExpression name(u"^[A-Za-z0-9_/-]+$"_s);
+    QStringList installed;
+    const QStringList lines = QString::fromUtf8(list.readAll()).split(u'\n', Qt::SkipEmptyParts);
+    for (const QString &line : lines) {
+        const QString language = line.trimmed();
+        if (name.match(language).hasMatch() && language != "osd"_L1 && language != "equ"_L1) {
+            installed.append(language);
+        }
+    }
+    if (installed.isEmpty()) {
+        Q_EMIT failed(i18n("Making a PDF document searchable needs language data for the “tesseract” tool, and none is installed. Install a language package for Tesseract, or switch off “Make Saved PDF Searchable”."));
+        return false;
+    }
+
+    // The languages of the interface, then English: what most documents are in.
+    // Every language added makes reading slower, so not simply all of them.
+    // A language is listed from its most to its least exact form ("zh-Hant-TW",
+    // "zh-TW", "zh"); only the first says which way of writing is meant.
+    const QStringList preferred = QLocale().uiLanguages();
+    QList<QLocale::Language> seen;
+    for (const QString &tag : preferred) {
+        const QLocale locale(tag);
+        if (seen.contains(locale.language())) {
+            continue;
+        }
+        seen.append(locale.language());
+        const QString language = recognitionLanguage(locale);
+        if (installed.contains(language) && !m_languages.contains(language)) {
+            m_languages.append(language);
+        }
+    }
+    if (installed.contains(u"eng"_s) && !m_languages.contains(u"eng"_s)) {
+        m_languages.append(u"eng"_s);
+    }
+    if (m_languages.isEmpty()) {
+        m_languages.append(installed.constFirst());
+    }
+    return true;
+}
+
+void Document::startRecognition()
+{
+    m_words = QList<QList<Word>>(m_pages.size());
+    m_nextJobPage = 0;
+    m_pagesRead = 0;
+    setBusy(i18n("Reading text…"), 0, m_pages.size());
+    QTimer::singleShot(0, this, &Document::startRecognitionJob);
+}
+
+void Document::startRecognitionJob()
+{
+    const int limit = qBound(1, QThread::idealThreadCount(), MaxRecognitionJobs);
+    if (m_nextJobPage >= m_pages.size() || m_jobs.size() >= limit) {
+        return;
+    }
+    const int page = m_nextJobPage++;
+
+    // What is read is the censored page, never the original. On top of that
+    // the censored areas are cleared: a bar next to a word would be taken for
+    // part of it, and a blurred area read as nonsense.
+    QImage image = render(page).convertToFormat(QImage::Format_RGB32);
+    {
+        QPainter painter(&image);
+        for (const Operation &op : m_ops) {
+            if (op.page == page) {
+                painter.fillRect(op.rect, Qt::white);
+            }
+        }
+    }
+    QByteArray picture;
+    QBuffer buffer(&picture);
+    buffer.open(QIODevice::WriteOnly);
+    image.save(&buffer, "PNG", 60); // lightly compressed: it only travels through a pipe
+
+    auto *job = new QProcess(this);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(u"OMP_THREAD_LIMIT"_s, u"1"_s);
+    job->setProcessEnvironment(environment);
+    job->setProgram(u"tesseract"_s);
+    QStringList arguments{u"stdin"_s, u"stdout"_s, u"-l"_s, m_languages.join(u'+')};
+    if (m_isPdf) {
+        // Known here. For an image, tesseract goes by what the file says or by the size of the letters.
+        arguments << u"--dpi"_s << QString::number(PdfDpi);
+    }
+    job->setArguments(arguments << u"hocr"_s);
+    job->setStandardErrorFile(QProcess::nullDevice());
+    connect(job, &QProcess::errorOccurred, this, [this, job, page](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) {
+            recognitionJobDone(job, page, false);
+        }
+    });
+    connect(job, &QProcess::finished, this, [this, job, page](int exitCode, QProcess::ExitStatus status) {
+        recognitionJobDone(job, page, status == QProcess::NormalExit && exitCode == 0);
+    });
+    m_jobs.append(job);
+    job->start();
+    job->write(picture);
+    job->closeWriteChannel();
+
+    // Preparing a page takes a moment; the next one waits for a turn of the
+    // event loop so the window stays responsive while the jobs are started
+    QTimer::singleShot(0, this, &Document::startRecognitionJob);
+}
+
+void Document::recognitionJobDone(QProcess *job, int page, bool ok)
+{
+    if (!m_jobs.removeOne(job)) {
+        return;
+    }
+    const QByteArray hocr = ok ? job->readAllStandardOutput() : QByteArray();
+    job->deleteLater();
+
+    if (!ok) {
+        stopRecognition();
+        failSave(i18n("The text on page %1 could not be read, so the document was not saved. Switch off “Make Saved PDF Searchable” to save it without text that can be searched.", page + 1));
+        return;
+    }
+
+    m_words[page] = parseRecognizedText(hocr, page);
+    ++m_pagesRead;
+    if (m_pagesRead >= m_pages.size()) {
+        startPdf();
+        return;
+    }
+    setBusy(m_busyText, m_pagesRead, m_pages.size());
+    startRecognitionJob();
+}
+
+void Document::stopRecognition()
+{
+    m_nextJobPage = m_pages.size(); // nothing more is started
+    const QList<QProcess *> jobs = std::exchange(m_jobs, {});
+    for (QProcess *job : jobs) {
+        job->disconnect(this);
+        job->kill();
+        job->waitForFinished(1000);
+        delete job;
+    }
+}
+
+QList<Document::Word> Document::parseRecognizedText(const QByteArray &hocr, int page) const
+{
+    QList<Word> words;
+    // The line the words that follow stand on
+    QRectF line;
+    qreal slope = 0;
+    qreal offset = 0;
+    qreal size = 0;
+
+    QXmlStreamReader xml(hocr);
+    while (!xml.atEnd()) {
+        if (xml.readNext() != QXmlStreamReader::StartElement) {
+            continue;
+        }
+        const QString title = xml.attributes().value("title"_L1).toString();
+        const bool isWord = xml.attributes().value("class"_L1) == "ocrx_word"_L1;
+        const QList<qreal> corners = hocrProperty(title, "bbox"_L1);
+        if (corners.size() != 4) {
+            continue;
+        }
+        const QRectF box(QPointF(corners[0], corners[1]), QPointF(corners[2], corners[3]));
+
+        if (!isWord) {
+            // Lines, captions and headings alike say where their baseline is,
+            // counted from the bottom left corner of their box
+            const QList<qreal> baseline = hocrProperty(title, "baseline"_L1);
+            if (baseline.size() == 2) {
+                line = box;
+                slope = baseline[0];
+                offset = baseline[1];
+                size = hocrProperty(title, "x_size"_L1).value(0);
+                if (size < 1) {
+                    size = box.height();
+                }
+            }
+            continue;
+        }
+
+        Word word{xml.readElementText(QXmlStreamReader::IncludeChildElements).simplified(), box, box.bottom(), box.height()};
+        if (word.text.isEmpty() || box.width() < 1 || box.height() < 1) {
+            continue;
+        }
+        if (line.isValid()) {
+            word.baseline = line.bottom() + offset + slope * (box.left() - line.left());
+            word.size = size;
+        }
+        // The censored areas were cleared before reading, so nothing should
+        // be found in them. This makes sure: no text is ever placed where it
+        // touches a censored area.
+        const bool censored = std::any_of(m_ops.cbegin(), m_ops.cend(), [&](const Operation &op) {
+            return op.page == page && box.intersects(op.rect);
+        });
+        if (!censored) {
+            words.append(word);
+        }
+    }
+    return words;
+}
+
+void Document::startPdf()
+{
+    // One page per turn of the event loop, so the window stays responsive
+    m_pdf = std::make_unique<QPdfWriter>(m_saveFile.get());
+    m_pdf->setCreator(u"Obfuskate"_s);
+    m_savePage = 0;
+    setBusy(i18n("Saving document…"), 0, m_pages.size());
+    QTimer::singleShot(0, this, &Document::savePdfStep);
+}
+
 void Document::savePdfStep()
 {
     const int page = m_savePage;
@@ -400,6 +679,33 @@ void Document::savePdfStep()
         ok = m_pdf->newPage();
     }
     if (ok) {
+        // The text that was read goes underneath the picture: programs find
+        // and select it there, while what is seen and printed is the picture
+        // alone. Each word is stretched to the place it was found in.
+        const QList<Word> words = m_words.value(page);
+        if (!words.isEmpty()) {
+            QPainter &painter = *m_pdfPainter;
+            painter.save();
+            painter.scale(qreal(m_pdf->width()) / image.width(), qreal(m_pdf->height()) / image.height());
+            painter.setPen(Qt::black);
+            QFont font = painter.font();
+            // No ligatures: "fi" joined into one letter is not found when searching for "first"
+            font.setStyleStrategy(QFont::PreferNoShaping);
+            for (const Word &word : words) {
+                font.setPixelSize(qMax(1, qRound(word.size)));
+                const qreal advance = QFontMetricsF(font, m_pdf.get()).horizontalAdvance(word.text);
+                if (advance <= 0) {
+                    continue;
+                }
+                painter.save();
+                painter.setFont(font);
+                painter.translate(word.box.left(), word.baseline);
+                painter.scale(word.box.width() / advance, 1);
+                painter.drawText(QPointF(0, 0), word.text);
+                painter.restore();
+            }
+            painter.restore();
+        }
         m_pdfPainter->drawImage(QRectF(0, 0, m_pdf->width(), m_pdf->height()), image);
     }
 
@@ -410,12 +716,22 @@ void Document::savePdfStep()
         }
         m_pdfPainter.reset();
         m_pdf.reset();
+        m_words.clear();
         setBusy(QString());
         finishSave(ok);
         return;
     }
     setBusy(m_busyText, m_savePage, m_pages.size());
     QTimer::singleShot(0, this, &Document::savePdfStep);
+}
+
+void Document::failSave(const QString &message)
+{
+    m_words.clear();
+    m_saveFile->cancelWriting();
+    m_saveFile.reset();
+    setBusy(QString());
+    Q_EMIT failed(message);
 }
 
 void Document::finishSave(bool ok)

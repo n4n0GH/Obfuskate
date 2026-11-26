@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QRect>
 #include <QSize>
+#include <QStringList>
 #include <QUrl>
 #include <QtQml/qqmlregistration.h>
 
@@ -24,6 +25,9 @@ class QTemporaryDir;
  * operations. Nothing is written back to the opened file: saving always
  * renders the pages into a new file, and PDF pages are saved as flat
  * pictures so no text survives underneath a bar.
+ *
+ * A saved PDF document can be made searchable: the text is then read back
+ * from the censored pictures, never taken from the original.
  */
 class Document : public QObject
 {
@@ -75,8 +79,11 @@ public:
 
     /// A file next to the original that does not overwrite it
     Q_INVOKABLE QUrl suggestedSaveUrl() const;
-    /// Writes a PDF with all pages, or a picture of @p currentPage, depending on the file extension
-    Q_INVOKABLE void save(const QUrl &url, int currentPage);
+    /// Writes a PDF with all pages, or a picture of @p currentPage, depending on the file extension.
+    /// With @p searchable, the text visible in the censored pages of a PDF is read and added to it.
+    Q_INVOKABLE void save(const QUrl &url, int currentPage, bool searchable = false);
+    /// Whether text can be read from pages here; reports through failed() what is missing if not
+    Q_INVOKABLE bool checkTextRecognition();
 
     QSize pageSize(int page) const;
     /// The page with all its operations applied
@@ -102,6 +109,13 @@ private:
         QRect rect;
         Tool tool;
     };
+    /// A word read from a censored page, placed in the pixels of that page
+    struct Word {
+        QString text;
+        QRectF box;
+        qreal baseline; // where the letters stand, at the left edge of the box
+        qreal size; // height of the letters of its line
+    };
 
     void setBusy(const QString &text, int done = 0, int total = 0);
     void setContent(QList<Page> pages, const QUrl &source, const QString &fileName, bool isPdf, std::unique_ptr<QTemporaryDir> dir);
@@ -109,7 +123,14 @@ private:
     void pdfRendered(const QString &path, bool ok);
     QImage render(int page) const;
     static void apply(QImage &image, const Operation &op);
+    void startRecognition();
+    void startRecognitionJob();
+    void recognitionJobDone(QProcess *job, int page, bool ok);
+    void stopRecognition();
+    QList<Word> parseRecognizedText(const QByteArray &hocr, int page) const;
+    void startPdf();
     void savePdfStep();
+    void failSave(const QString &message);
     void finishSave(bool ok);
 
     QList<Page> m_pages;
@@ -136,4 +157,11 @@ private:
     std::unique_ptr<QPdfWriter> m_pdf;
     std::unique_ptr<QPainter> m_pdfPainter;
     int m_savePage = 0;
+
+    // Reading the text of the pages before a searchable PDF is written
+    QStringList m_languages;
+    QList<QProcess *> m_jobs;
+    QList<QList<Word>> m_words; // by page; empty unless the PDF is to be searchable
+    int m_nextJobPage = 0;
+    int m_pagesRead = 0;
 };

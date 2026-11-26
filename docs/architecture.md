@@ -18,9 +18,9 @@ the file name from the command line, and loads `Main.qml` with that file as
 the `initialFile` property. `Document` and `PageView` are registered to QML by
 `QML_ELEMENT` in the module `io.github.n4n0gh.obfuskate`.
 
-Everything runs in the main thread. The two things that take long, reading a
-PDF document and writing one, are arranged so that the window stays
-responsive without threads (see below).
+Everything runs in the main thread. The things that take long, reading a
+PDF document, reading the text of its pages and writing one, are arranged so
+that the window stays responsive without threads (see below).
 
 ## How a document is held
 
@@ -109,6 +109,64 @@ original's text or structure can end up in it. That is the point of the
 design, not a limitation to be fixed: see
 [what a censored file protects](usage.md#what-a-censored-file-protects).
 
+### Searchable PDF documents
+
+`save()` with `searchable` puts a step before the writing: the text of every
+page is read with `tesseract`, and `savePdfStep()` then draws the words of a
+page before it draws the picture.
+
+The rule that keeps this safe: **text only ever comes from censored
+pixels.** What is handed to `tesseract` is `render(page)`, the same picture
+that is saved. The original document's text is never looked at, so the text
+in the result cannot hold more than its pictures show.
+
+Two more things are done so that no text ends up *where* something was
+hidden:
+
+- Before a page is read, its censored areas are painted white in the copy
+  that is read. A bar next to a word would otherwise be taken for part of
+  the word, and a blurred area read as nonsense.
+- `parseRecognizedText()` discards every word whose box touches the
+  rectangle of an operation on that page. The first point makes for better
+  reading; this one is the guarantee, and does not depend on how
+  `tesseract` behaves.
+
+Reading works like this:
+
+- `checkTextRecognition()` asks `tesseract --list-langs` what is installed
+  and picks the languages of the interface that are among them, then
+  English. It reports through `failed` when the tool or its language data is
+  missing. The interface calls it when the option is switched on, `save()`
+  calls it again before anything is written.
+- `startRecognitionJob()` starts one process per page:
+
+  ```
+  tesseract stdin stdout --dpi 200 -l deu+eng hocr
+  ```
+
+  The page goes in as a PNG picture through a pipe and the result comes back
+  through another; no files are written. `--dpi` is only given for pages of
+  a PDF document, where it is known. Up to as many processes run at once
+  as the processor has threads, eight at most, each told to use one thread
+  (`OMP_THREAD_LIMIT=1`). Pages are started one per turn of the event loop,
+  and the next one whenever a process finishes.
+- The result is [hOCR](https://kba.github.io/hocr-spec/1.2/): for every line
+  its box, its baseline and the height of its letters, for every word its
+  box and its text. A word is kept as its text, its box, the height of its
+  line's letters, and where the baseline is at its left edge.
+- A page that cannot be read fails the whole save, with a message. A page
+  without text is not a failure.
+
+When all pages are read, the document is written as before. The words go
+*underneath* the picture as ordinary text: programs find and select text
+wherever it is on a page, while what is shown and printed is the picture on
+top. Each word is drawn in the size of its line and stretched to the width
+of its box, so that a selection covers the word in the picture. Ligatures
+are switched off, because "ﬁ" as one letter is not found by a search for
+"first". The fonts used are embedded by `QPdfWriter`.
+
+The words are held only for the duration of the save.
+
 ## What the interface is told
 
 `Document` reports through properties and these signals.
@@ -143,7 +201,7 @@ pixels a bar covers.
 
 | What | Where |
 | --- | --- |
-| Window size | `~/.config/n4n0gh.github.io/obfuskate.conf` (Flatpak: under `~/.var/app/io.github.n4n0gh.obfuskate/config/`) |
+| Window size, whether saved PDF documents are made searchable | `~/.config/n4n0gh.github.io/obfuskate.conf` (Flatpak: under `~/.var/app/io.github.n4n0gh.obfuskate/config/`) |
 | Pages of an open PDF document | A temporary folder, removed on closing |
 
 Nothing else is stored, and nothing is sent anywhere. The Flatpak has no

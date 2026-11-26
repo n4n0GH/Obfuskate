@@ -59,6 +59,29 @@ The ending of the file name decides what is written:
 **Copy** puts the censored picture of the current page on the clipboard, for
 pasting into a chat or an email.
 
+### Searchable PDF documents
+
+A saved PDF document is made of pictures, so at first nothing in it can be
+searched for or selected. With **Make Saved PDF Searchable** (in the ⋮ menu)
+switched on, Obfuskate reads the text that is still visible on each censored
+page and adds it to the saved document, invisibly, where it stands in the
+picture. The document looks the same; its text can be found, selected and
+copied again. The choice is remembered.
+
+Where a bar or a blurred area is, there is only the picture. A word that is
+partly covered is left out entirely, or kept as the part that can still be
+seen.
+
+Reading takes a moment per page; several pages are read at once. The text is
+as good as the reading: small or unusual print can come out with mistakes,
+and tables or columns in a different order. The picture is not affected by
+that. Text is read in the languages of the desktop and in English, as far as
+Tesseract has the data for them (the Flatpak carries English, German,
+French, Spanish, Italian and Portuguese).
+
+This needs the `tesseract` tool. Without it, switching the option on says
+what to install.
+
 Closing the window or opening another file with unsaved changes asks first.
 
 ## What a censored file protects
@@ -72,9 +95,15 @@ Obfuskate changes pixels, and writes nothing else of the original.
   text, fonts, comments, form fields, hidden layers and metadata of the
   original are not carried over. Nothing can be selected, copied or searched
   for in the result, under a bar or anywhere else.
+- **Searchable PDF documents**: the same, and then the text is read from
+  those finished pictures, the way a person would read a printout. The text
+  of the original is not used for it. The censored areas are blanked before
+  reading, and any word found touching one is discarded, so the document has
+  no text where something was hidden.
 
-The price is that the saved PDF document is no longer searchable and its text
-cannot be selected at all, and that it is usually larger than the original.
+The price is that the saved PDF document is usually larger than the original
+and that, unless it is made searchable, its text cannot be searched for or
+selected at all.
 
 What remains to watch for:
 
