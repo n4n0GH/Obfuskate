@@ -111,7 +111,8 @@ design, not a limitation to be fixed: see
 
 ### Searchable PDF documents
 
-`save()` with `searchable` puts a step before the writing: the text of every
+The interface asks which kind of PDF document to write and passes the
+answer on. `save()` with `searchable` puts a step before the writing: the text of every
 page is read with `tesseract`, and `savePdfStep()` then draws the words of a
 page before it draws the picture.
 
@@ -133,11 +134,13 @@ hidden:
 
 Reading works like this:
 
-- `checkTextRecognition()` asks `tesseract --list-langs` what is installed
-  and picks the languages of the interface that are among them, then
-  English. It reports through `failed` when the tool or its language data is
-  missing. The interface calls it when the option is switched on, `save()`
-  calls it again before anything is written.
+- `findRecognitionLanguages()` asks `tesseract --list-langs` what is
+  installed and picks the languages of the interface that are among them,
+  then English. It returns what is missing, as a message, when the tool or
+  its language data is not there. `textRecognitionAvailable()` is the same
+  as a yes or no, for the interface to decide whether to ask at all;
+  `save()` runs it again before anything is written and reports the message
+  through `failed`.
 - `startRecognitionJob()` starts one process per page:
 
   ```
@@ -166,6 +169,16 @@ are switched off, because "ﬁ" as one letter is not found by a search for
 "first". The fonts used are embedded by `QPdfWriter`.
 
 The words are held only for the duration of the save.
+
+### Cancelling
+
+`cancelSave()` stops a save that is under way, in either step: the
+`tesseract` processes are ended, the PDF writer is dropped and the
+`QSaveFile` is told not to commit, so nothing appears under the file's name.
+It reports nothing; the document is simply no longer `busy`. `saving` says
+whether there is something to cancel, which is the case while a PDF document
+is read or written. A picture is written in one go, and opening a document
+cannot be cancelled.
 
 ## What the interface is told
 
@@ -201,7 +214,7 @@ pixels a bar covers.
 
 | What | Where |
 | --- | --- |
-| Window size, whether saved PDF documents are made searchable | `~/.config/n4n0gh.github.io/obfuskate.conf` (Flatpak: under `~/.var/app/io.github.n4n0gh.obfuskate/config/`) |
+| Window size | `~/.config/n4n0gh.github.io/obfuskate.conf` (Flatpak: under `~/.var/app/io.github.n4n0gh.obfuskate/config/`) |
 | Pages of an open PDF document | A temporary folder, removed on closing |
 
 Nothing else is stored, and nothing is sent anywhere. The Flatpak has no

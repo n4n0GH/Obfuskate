@@ -9,9 +9,9 @@ A Kirigami counterpart to GNOME's [Obfuscate](https://apps.gnome.org/Obfuscate/)
 - Undo and redo, zoom (Ctrl+wheel), copy the result, paste a screenshot, drop a file
 - Opens images and PDF documents; PDF pages are saved as flat pictures, so no
   text survives under a bar
-- **Make Saved PDF Searchable** (⋮ menu): reads the text back from the censored
-  pictures, so the saved PDF can be searched and its text selected, except
-  where something was hidden
+- Saving a PDF asks: **Save as Pictures**, or **Save with Text**, which reads
+  the text back from the censored pictures so that the saved PDF can be
+  searched and its text selected, except where something was hidden
 - Always saves a copy (`name-censored.ext`); the original is never changed
 - Right-click a file in Dolphin → **Censor Private Information…**
 
@@ -60,8 +60,9 @@ A build from source installs that entry itself.
 
 Needs Qt 6, KDE Frameworks 6 (Kirigami, KI18n, KCoreAddons, extra-cmake-modules),
 and `pdftoppm` from poppler-tools at run time for PDF documents. Saving
-searchable PDF documents also needs `tesseract` (tesseract-ocr) with the data
-for at least one language; without it, everything else still works.
+PDF documents with text also needs `tesseract` (tesseract-ocr) with the data
+for at least one language; without it, PDF documents are saved as pictures
+and everything else still works.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$HOME/.local

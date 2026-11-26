@@ -45,6 +45,7 @@ class Document : public QObject
     Q_PROPERTY(QString busyText READ busyText NOTIFY busyChanged)
     Q_PROPERTY(int busyDone READ busyDone NOTIFY busyChanged)
     Q_PROPERTY(int busyTotal READ busyTotal NOTIFY busyChanged)
+    Q_PROPERTY(bool saving READ saving NOTIFY busyChanged)
 
 public:
     enum Tool {
@@ -67,6 +68,8 @@ public:
     QString busyText() const { return m_busyText; }
     int busyDone() const { return m_busyDone; }
     int busyTotal() const { return m_busyTotal; }
+    /// A file is being written, which cancelSave() can stop
+    bool saving() const { return m_saveFile != nullptr; }
 
     Q_INVOKABLE void open(const QUrl &url);
     Q_INVOKABLE bool clipboardHasImage() const;
@@ -79,11 +82,15 @@ public:
 
     /// A file next to the original that does not overwrite it
     Q_INVOKABLE QUrl suggestedSaveUrl() const;
+    /// Whether saving to @p url writes a PDF document rather than a picture
+    Q_INVOKABLE bool savesAsPdf(const QUrl &url) const;
     /// Writes a PDF with all pages, or a picture of @p currentPage, depending on the file extension.
     /// With @p searchable, the text visible in the censored pages of a PDF is read and added to it.
     Q_INVOKABLE void save(const QUrl &url, int currentPage, bool searchable = false);
-    /// Whether text can be read from pages here; reports through failed() what is missing if not
-    Q_INVOKABLE bool checkTextRecognition();
+    /// Stops the save in progress. Nothing is written, and a file being replaced stays as it was.
+    Q_INVOKABLE void cancelSave();
+    /// Whether text can be read from pages here, so that a searchable PDF can be offered
+    Q_INVOKABLE bool textRecognitionAvailable();
 
     QSize pageSize(int page) const;
     /// The page with all its operations applied
@@ -123,6 +130,7 @@ private:
     void pdfRendered(const QString &path, bool ok);
     QImage render(int page) const;
     static void apply(QImage &image, const Operation &op);
+    QString findRecognitionLanguages();
     void startRecognition();
     void startRecognitionJob();
     void recognitionJobDone(QProcess *job, int page, bool ok);
@@ -130,7 +138,7 @@ private:
     QList<Word> parseRecognizedText(const QByteArray &hocr, int page) const;
     void startPdf();
     void savePdfStep();
-    void failSave(const QString &message);
+    void abandonSave();
     void finishSave(bool ok);
 
     QList<Page> m_pages;

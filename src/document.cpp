@@ -376,6 +376,12 @@ QUrl Document::suggestedSaveUrl() const
     return QUrl::fromLocalFile(QDir(folder).filePath(name));
 }
 
+bool Document::savesAsPdf(const QUrl &url) const
+{
+    const QString suffix = QFileInfo(url.toLocalFile()).suffix().toLower();
+    return suffix == "pdf"_L1 || (suffix.isEmpty() && m_isPdf);
+}
+
 void Document::save(const QUrl &url, int currentPage, bool searchable)
 {
     if (!loaded() || busy()) {
@@ -393,8 +399,12 @@ void Document::save(const QUrl &url, int currentPage, bool searchable)
     }
 
     searchable = searchable && suffix == "pdf"_L1;
-    if (searchable && !checkTextRecognition()) {
-        return;
+    if (searchable) {
+        const QString problem = findRecognitionLanguages();
+        if (!problem.isEmpty()) {
+            Q_EMIT failed(problem);
+            return;
+        }
     }
 
     m_saveFile = std::make_unique<QSaveFile>(path);
@@ -435,7 +445,13 @@ void Document::save(const QUrl &url, int currentPage, bool searchable)
     finishSave(writer.write(image));
 }
 
-bool Document::checkTextRecognition()
+bool Document::textRecognitionAvailable()
+{
+    return findRecognitionLanguages().isEmpty();
+}
+
+// Fills m_languages. Returns what is missing, in words for the user, or nothing when text can be read.
+QString Document::findRecognitionLanguages()
 {
     m_languages.clear();
 
@@ -443,10 +459,9 @@ bool Document::checkTextRecognition()
     list.setProcessChannelMode(QProcess::MergedChannels);
     list.start(u"tesseract"_s, {u"--list-langs"_s});
     if (!list.waitForStarted(5000)) {
-        Q_EMIT failed(i18n("Making a PDF document searchable needs the “tesseract” tool, which is not installed. Install the tesseract-ocr package, or switch off “Make Saved PDF Searchable”."));
-        return false;
+        return i18n("Reading the text of a PDF document needs the “tesseract” tool, which is not installed. Install the tesseract-ocr package, or save the document as pictures.");
     }
-    list.waitForFinished(10000);
+    list.waitForFinished(5000);
 
     // One name per line after a heading. "osd" and "equ" are not languages:
     // they find out which way up a page is, and read formulas.
@@ -460,8 +475,7 @@ bool Document::checkTextRecognition()
         }
     }
     if (installed.isEmpty()) {
-        Q_EMIT failed(i18n("Making a PDF document searchable needs language data for the “tesseract” tool, and none is installed. Install a language package for Tesseract, or switch off “Make Saved PDF Searchable”."));
-        return false;
+        return i18n("Reading the text of a PDF document needs language data for the “tesseract” tool, and none is installed. Install a language package for Tesseract, or save the document as pictures.");
     }
 
     // The languages of the interface, then English: what most documents are in.
@@ -487,7 +501,7 @@ bool Document::checkTextRecognition()
     if (m_languages.isEmpty()) {
         m_languages.append(installed.constFirst());
     }
-    return true;
+    return QString();
 }
 
 void Document::startRecognition()
@@ -563,8 +577,8 @@ void Document::recognitionJobDone(QProcess *job, int page, bool ok)
     job->deleteLater();
 
     if (!ok) {
-        stopRecognition();
-        failSave(i18n("The text on page %1 could not be read, so the document was not saved. Switch off “Make Saved PDF Searchable” to save it without text that can be searched.", page + 1));
+        abandonSave();
+        Q_EMIT failed(i18n("The text on page %1 could not be read, so the document was not saved. Save it as pictures instead, without text that can be searched.", page + 1));
         return;
     }
 
@@ -661,6 +675,9 @@ void Document::startPdf()
 
 void Document::savePdfStep()
 {
+    if (!m_pdf) {
+        return; // cancelled since this step was scheduled
+    }
     const int page = m_savePage;
     const QImage image = render(page).convertToFormat(QImage::Format_RGB32);
     const qreal dpi = m_isPdf ? PdfDpi : ScreenDpi;
@@ -725,13 +742,25 @@ void Document::savePdfStep()
     QTimer::singleShot(0, this, &Document::savePdfStep);
 }
 
-void Document::failSave(const QString &message)
+void Document::cancelSave()
 {
+    if (saving()) {
+        abandonSave();
+    }
+}
+
+void Document::abandonSave()
+{
+    stopRecognition();
+    if (m_pdfPainter && m_pdfPainter->isActive()) {
+        m_pdfPainter->end();
+    }
+    m_pdfPainter.reset();
+    m_pdf.reset();
     m_words.clear();
     m_saveFile->cancelWriting();
     m_saveFile.reset();
     setBusy(QString());
-    Q_EMIT failed(message);
 }
 
 void Document::finishSave(bool ok)
@@ -743,6 +772,7 @@ void Document::finishSave(bool ok)
         m_saveFile->cancelWriting();
     }
     m_saveFile.reset();
+    Q_EMIT busyChanged(); // no longer saving
     if (!ok) {
         Q_EMIT failed(i18n("“%1” could not be saved. Check that there is enough free space and that the folder may be written to.", name));
         return;

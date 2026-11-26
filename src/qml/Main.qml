@@ -34,7 +34,6 @@ Kirigami.ApplicationWindow {
     Settings {
         property alias width: root.width
         property alias height: root.height
-        property alias searchablePdf: searchableAction.checked
     }
 
     // Runs `action` now, or after asking what to do with unsaved changes
@@ -127,13 +126,53 @@ Kirigami.ApplicationWindow {
             i18nc("File type filter", "Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)"),
             i18nc("File type filter", "PDF document (*.pdf)")
         ]
-        onAccepted: doc.save(selectedFile, root.page, searchableAction.checked)
+        onAccepted: root.saveTo(selectedFile)
         onRejected: root.pendingAction = null
     }
 
     function saveAs(): void {
         saveDialog.selectedFile = doc.suggestedSaveUrl();
         saveDialog.open();
+    }
+
+    // A PDF document can be saved with or without its text; that is asked
+    // where the text can be read at all
+    function saveTo(url: url): void {
+        if (doc.savesAsPdf(url) && doc.textRecognitionAvailable()) {
+            pdfKindDialog.target = url;
+            pdfKindDialog.open();
+        } else {
+            doc.save(url, root.page, false);
+        }
+    }
+
+    Kirigami.PromptDialog {
+        id: pdfKindDialog
+
+        property url target
+
+        title: i18nc("@title:window", "Save PDF Document")
+        subtitle: i18nc("@info %1 is a file name", "“%1” can be saved as pictures of its pages alone, in which nothing can be searched for or selected, or with the text that is still visible added to it. Nothing is read from under a bar or a blurred area. Reading the text takes a moment for every page.", doc.fileName)
+        standardButtons: Kirigami.Dialog.Cancel
+        customFooterActions: [
+            Kirigami.Action {
+                text: i18nc("@action:button Saves a PDF document made of pictures of the pages only", "Save as Pictures")
+                icon.name: "viewimage"
+                onTriggered: {
+                    pdfKindDialog.close();
+                    doc.save(pdfKindDialog.target, root.page, false);
+                }
+            },
+            Kirigami.Action {
+                text: i18nc("@action:button Saves a PDF document whose text can be searched and selected", "Save with Text")
+                icon.name: "edit-select-text"
+                onTriggered: {
+                    pdfKindDialog.close();
+                    doc.save(pdfKindDialog.target, root.page, true);
+                }
+            }
+        ]
+        onRejected: root.pendingAction = null
     }
 
     Kirigami.PromptDialog {
@@ -194,6 +233,18 @@ Kirigami.ApplicationWindow {
         enabled: doc.loaded && !doc.busy
         displayHint: Kirigami.DisplayHint.KeepVisible
         onTriggered: root.saveAs()
+    }
+    Kirigami.Action {
+        id: cancelSaveAction
+        text: i18nc("@action:button Stops saving the file", "Cancel")
+        icon.name: "dialog-cancel"
+        shortcut: StandardKey.Cancel
+        enabled: doc.saving && doc.busy
+        onTriggered: {
+            // Whatever was waiting for the file to be saved does not happen either
+            root.pendingAction = null;
+            doc.cancelSave();
+        }
     }
     Kirigami.Action {
         id: copyAction
@@ -328,21 +379,6 @@ Kirigami.ApplicationWindow {
                 enabled: !doc.busy
                 displayHint: Kirigami.DisplayHint.AlwaysHide
                 onTriggered: root.guard(() => doc.openClipboard())
-            },
-            Kirigami.Action {
-                id: searchableAction
-                text: i18nc("@action:button Option to read the text of the pages when saving a PDF document", "Make Saved PDF Searchable")
-                icon.name: "edit-select-text"
-                tooltip: i18nc("@info:tooltip", "Read the text that is still visible when saving a PDF document, so that it can be searched and selected. Nothing is read from under a bar or a blurred area.")
-                checkable: true
-                enabled: !doc.busy
-                displayHint: Kirigami.DisplayHint.AlwaysHide
-                // Says at once what is missing, rather than when saving
-                onTriggered: {
-                    if (checked && !doc.checkTextRecognition()) {
-                        checked = false;
-                    }
-                }
             },
             Kirigami.Action {
                 text: i18nc("@action:button", "About Obfuskate")
@@ -531,6 +567,14 @@ Kirigami.ApplicationWindow {
             determinate: doc.busyTotal > 0
             explanation: doc.busyTotal > 0 ? i18nc("@info:progress pages finished of all pages", "Page %1 of %2", doc.busyDone, doc.busyTotal) : ""
             progressBar.value: doc.busyTotal > 0 ? doc.busyDone / doc.busyTotal * 100 : 0
+
+            // Reading the text of a long document takes a while; opening one cannot be stopped
+            QQC2.Button {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                action: cancelSaveAction
+                visible: cancelSaveAction.enabled
+            }
         }
 
         DropArea {

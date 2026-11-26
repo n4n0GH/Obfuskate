@@ -11,8 +11,8 @@ Needed: a C++20 compiler, CMake, Ninja, Qt 6.6 or later (Quick, Quick
 Controls 2, Widgets), and KDE Frameworks 6.8 or later (extra-cmake-modules,
 Kirigami, KI18n, KCoreAddons). At run time: the Breeze style for Qt Quick
 (`qqc2-desktop-style`), `pdftoppm` from Poppler for PDF documents, and
-`tesseract` with the data for at least one language for searchable PDF
-documents.
+`tesseract` with the data for at least one language for PDF documents with
+text.
 
 On openSUSE Tumbleweed the development packages are `qt6-base-devel`,
 `qt6-declarative-devel`, `qt6-quickcontrols2-devel`, `qt6-widgets-devel`,
@@ -47,7 +47,7 @@ except `pdftoppm`. `poppler-data` is included for documents in Chinese,
 Japanese and Korean.
 
 Tesseract and Leptonica, which it reads pictures with, are built the same
-way for searchable PDF documents. The `tessdata` module lists the languages
+way for PDF documents with text. The `tessdata` module lists the languages
 that are included, from the small and quick `tessdata_fast` set. The sandbox
 has no network, so a language cannot be fetched later: adding one means
 adding its file and checksum there.
@@ -76,12 +76,16 @@ checked against:
 - An image and a PDF document of several pages: draw with both tools, undo
   and redo across pages, save as PNG, JPEG and PDF.
 - `pdftotext` on a saved PDF document prints nothing.
-- With **Make Saved PDF Searchable** on: `pdftotext` prints the text that is
+- Saving a PDF document asks for the kind. **Save as Pictures**: `pdftotext`
+  prints nothing. **Save with Text**: `pdftotext` prints the text that is
   still visible and nothing of what was covered, also for a word half under
-  a bar; the document looks the same as one saved with the option off; text
-  can be selected in Okular and the selection sits on the words.
-- With `tesseract` not installed: switching the option on shows a message
-  and the option stays off.
+  a bar; the document looks the same as the one saved as pictures; text can
+  be selected in Okular and the selection sits on the words.
+- **Cancel** while a long document is read or written: the window is usable
+  again at once, no file appears, no `tesseract` process is left running,
+  and a file that was to be replaced is unchanged.
+- With `tesseract` not installed: saving a PDF document does not ask and
+  writes pictures.
 - A file that cannot be opened shows a message and leaves the open document
   alone.
 - Closing with unsaved changes asks; all three answers do what they say.
@@ -142,8 +146,7 @@ without transparency have to be added to the list of those put on white.
 
 ### A setting
 
-The window size and whether saved PDF documents are made searchable are
-stored in the `Settings` item at the top of `Main.qml`; another property
-there is all it takes. The design guide asks
+The window size is the only thing stored, in the `Settings` item at the top
+of `Main.qml`; another property there is all it takes. The design guide asks
 for restraint: a setting that only turns something off is usually a sign
 that the default should be better.

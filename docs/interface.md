@@ -15,11 +15,11 @@ lists the rules that shaped it.
 | Where | What | How |
 | --- | --- | --- |
 | Header, leading end | Open…, Save As…, Copy, Undo, Redo | A `Kirigami.ActionToolBar` as the page's `titleDelegate`, in place of a title |
-| Header, trailing end | Black Bar, Blur; Paste, Make Saved PDF Searchable and About in the ⋮ menu | The page's `actions` |
+| Header, trailing end | Black Bar, Blur; Paste and About in the ⋮ menu | The page's `actions` |
 | Below the header | Error messages | A `Kirigami.InlineMessage` as the page's `header` |
 | Middle | The picture | `viewport`: a `PageView`, a `MouseArea` and two scroll bars |
 | Middle, nothing open | "Open an image or PDF document to censor" | `Kirigami.PlaceholderMessage` with Open… as its button |
-| Middle, working | Progress of reading or saving | `Kirigami.LoadingPlaceholder` |
+| Middle, working | Progress of reading or saving; Cancel while saving a PDF document | `Kirigami.LoadingPlaceholder` with a button |
 | Footer | Page buttons (PDF only), zoom controls | A `QQC2.ToolBar` with icon-only buttons |
 
 The name of the file is in the window's title bar, not in the toolbar.
@@ -42,11 +42,10 @@ at a QML action produces warnings.
 The two tools are checkable actions in a `QQC2.ActionGroup`, which keeps
 exactly one of them checked. `root.tool` is derived from which one is.
 
-**Make Saved PDF Searchable** is a checkable action too. Its state is passed
-to `Document.save()` and kept in the `Settings` item. Switching it on calls
-`Document.checkTextRecognition()`; when the tool for it is missing, the
-message says so and the action is unchecked again, rather than every later
-save failing.
+`cancelSaveAction` is enabled only while a PDF document is being saved. Its
+button sits under the progress bar and is hidden otherwise; its shortcut is
+Esc, which it shares with abandoning a drag. The two never apply at once,
+because nothing can be drawn while the document is busy.
 
 ## State
 
@@ -74,6 +73,22 @@ keeps it in `pendingAction` and opens the **Save Changes** dialog:
 
 Opening, pasting, dropping a file and closing the window all go through
 `guard`.
+
+### Saving a PDF document
+
+The file dialog hands the chosen name to `saveTo()`. For a picture it calls
+`Document.save()` directly. For a PDF document, where text can be read
+(`Document.textRecognitionAvailable()`), it first opens the **Save PDF
+Document** dialog:
+
+- **Save as Pictures** saves without text.
+- **Save with Text** saves with the text read back from the pages.
+- **Cancel** saves nothing and, like cancelling the file dialog, forgets a
+  pending action.
+
+The answer is not remembered: the difference matters for what is shared, so
+it is asked for each file. **Cancel** under the progress bar also forgets a
+pending action, so a window that was closing stays open with its changes.
 
 ## The viewport
 
@@ -113,14 +128,14 @@ From the design guide, the ones that decided something here:
   input before anything happens end in "…".
 - **Feedback uses the lightest channel that works**: nothing when the result
   is visible, a passive notification for "Copied to clipboard" and "Saved
-  as …", an inline message for errors, a dialog only for unsaved changes.
+  as …", an inline message for errors, a dialog only for unsaved changes
+  and for the kind of PDF document to save.
 - **Error messages** say what happened and what to do, in plain words.
 - **The dialog** has a verb in its title, names the file, offers Cancel, and
   labels its buttons with what they do.
 - **An empty window explains itself** and offers the next step.
 - **Anything longer than a second shows progress**, with numbers when they
   are known ("Page 3 of 12").
-- **The window size is remembered**, and so is whether saved PDF documents
-  are made searchable; nothing else needs to be.
+- **The window size is remembered**; nothing else needs to be.
 - **Every command is reachable by keyboard** and has a visible control.
   Drawing the area itself needs a pointer.
