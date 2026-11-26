@@ -13,6 +13,7 @@
       <li>Saves a censored copy and never changes the original file</li>
       <li>Saves PDF pages as flat pictures, so no text survives under a bar</li>
       <li>Can make the saved PDF searchable again by reading the text that is still visible</li>
+      <li>Leaves the metadata of the original out of the copy, except for the entries chosen to be kept, which can be edited first</li>
       <li>Available from the context menu of the Dolphin file manager</li>
     </ul>
   </description>

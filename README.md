@@ -12,6 +12,9 @@ A Kirigami counterpart to GNOME's [Obfuscate](https://apps.gnome.org/Obfuscate/)
 - Saving a PDF asks: **Save as Pictures**, or **Save with Text**, which reads
   the text back from the censored pictures so that the saved PDF can be
   searched and its text selected, except where something was hidden
+- **Metadata…** lists what the file says about itself, such as its author,
+  the camera and the place a photo was taken. None of it goes into the copy
+  except the entries that are switched on there, and those can be edited first
 - Always saves a copy (`name-censored.ext`); the original is never changed
 - Right-click a file in Dolphin → **Censor Private Information…**
 
@@ -58,8 +61,9 @@ A build from source installs that entry itself.
 
 ## Build and install
 
-Needs Qt 6, KDE Frameworks 6 (Kirigami, KI18n, KCoreAddons, extra-cmake-modules),
-and `pdftoppm` from poppler-tools at run time for PDF documents. Saving
+Needs Qt 6, KDE Frameworks 6 (Kirigami, KI18n, KCoreAddons, extra-cmake-modules)
+and exiv2 0.28 or later (libexiv2-devel), and `pdftoppm` and `pdfinfo` from
+poppler-tools at run time for PDF documents. Saving
 PDF documents with text also needs `tesseract` (tesseract-ocr) with the data
 for at least one language; without it, PDF documents are saved as pictures
 and everything else still works.

@@ -175,10 +175,140 @@ Kirigami.ApplicationWindow {
         onRejected: root.pendingAction = null
     }
 
+    // What the opened file says about itself. Nothing of it is written into
+    // the copy unless it is switched on here. The dialog works on a draft
+    // that reaches the document when it is confirmed.
+    Kirigami.Dialog {
+        id: metadataDialog
+
+        function setAll(kept: bool): void {
+            for (let i = 0; i < metadataDraft.count; ++i) {
+                // An entry without a value has nothing that could be kept
+                metadataDraft.setProperty(i, "kept", kept && metadataDraft.get(i).value !== "");
+            }
+        }
+
+        title: i18nc("@title:window", "Metadata")
+        preferredWidth: Kirigami.Units.gridUnit * 36
+        preferredHeight: Kirigami.Units.gridUnit * 30
+        standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+
+        onAboutToShow: {
+            metadataDraft.clear();
+            for (const entry of doc.metadata) {
+                metadataDraft.append(entry);
+            }
+            metadataList.positionViewAtBeginning();
+        }
+        onAccepted: {
+            const entries = [];
+            for (let i = 0; i < metadataDraft.count; ++i) {
+                const entry = metadataDraft.get(i);
+                entries.push({ kept: entry.kept, value: entry.value });
+            }
+            doc.setMetadata(entries);
+        }
+
+        ListView {
+            id: metadataList
+
+            implicitWidth: Kirigami.Units.gridUnit * 36
+            implicitHeight: Kirigami.Units.gridUnit * 24
+            clip: true
+            model: ListModel {
+                id: metadataDraft
+            }
+
+            header: ColumnLayout {
+                width: metadataList.width
+                spacing: 0
+
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    Layout.margins: Kirigami.Units.largeSpacing
+                    wrapMode: Text.WordWrap
+                    text: doc.isPdf
+                        ? i18nc("@info %1 is a file name", "This is what “%1” says about itself. None of it is written into the censored copy, except for the entries that are switched on here; their text can be changed first. The entries are written when the copy is saved as a PDF document.", doc.fileName)
+                        : i18nc("@info %1 is a file name", "This is what “%1” says about itself. None of it is written into the censored copy, except for the entries that are switched on here; their text can be changed first. The entries are written when the copy is saved as a PNG, JPEG, WebP or TIFF picture.", doc.fileName)
+                }
+                RowLayout {
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: Kirigami.Units.smallSpacing
+                    spacing: Kirigami.Units.smallSpacing
+
+                    QQC2.Button {
+                        text: i18nc("@action:button Marks every entry of the metadata to be written into the saved file", "Keep All")
+                        icon.name: "edit-select-all"
+                        onClicked: metadataDialog.setAll(true)
+                    }
+                    QQC2.Button {
+                        text: i18nc("@action:button Marks no entry of the metadata to be written into the saved file", "Remove All")
+                        icon.name: "edit-clear-all"
+                        onClicked: metadataDialog.setAll(false)
+                    }
+                }
+            }
+
+            section.property: "group"
+            section.delegate: Kirigami.ListSectionHeader {
+                required property string section
+                width: metadataList.width
+                text: section
+            }
+
+            delegate: RowLayout {
+                id: metadataEntry
+
+                required property int index
+                required property string label
+                required property string value
+                required property bool editable
+                required property bool kept
+
+                width: metadataList.width
+                spacing: Kirigami.Units.smallSpacing
+
+                QQC2.CheckBox {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 13
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    text: metadataEntry.label
+                    checked: metadataEntry.kept
+                    // An entry the file does not have is kept by filling it in
+                    enabled: metadataEntry.value !== ""
+                    onToggled: metadataDraft.setProperty(metadataEntry.index, "kept", checked)
+                    QQC2.ToolTip.text: i18nc("@info:tooltip", "Write this entry into the saved file")
+                    QQC2.ToolTip.visible: hovered
+                    QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
+                QQC2.TextField {
+                    Layout.fillWidth: true
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    visible: metadataEntry.editable
+                    text: metadataEntry.value
+                    Accessible.name: metadataEntry.label
+                    onTextEdited: {
+                        metadataDraft.setProperty(metadataEntry.index, "value", text);
+                        metadataDraft.setProperty(metadataEntry.index, "kept", text !== "");
+                    }
+                }
+                // What cannot be changed as text, such as an exposure time, is kept as it is or not at all
+                QQC2.Label {
+                    Layout.fillWidth: true
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    visible: !metadataEntry.editable
+                    text: metadataEntry.value
+                    elide: Text.ElideRight
+                    opacity: metadataEntry.kept ? 1 : 0.7
+                }
+            }
+        }
+    }
+
     Kirigami.PromptDialog {
         id: unsavedDialog
         title: i18nc("@title:window", "Save Changes")
-        subtitle: i18nc("@info %1 is a file name", "The censored copy of “%1” has not been saved. Without saving, the bars and blurred areas are lost.", doc.fileName)
+        subtitle: i18nc("@info %1 is a file name", "The censored copy of “%1” has not been saved. Without saving, the changes made to it are lost.", doc.fileName)
         dialogType: Kirigami.PromptDialog.Warning
         standardButtons: Kirigami.Dialog.Cancel
         customFooterActions: [
@@ -379,6 +509,15 @@ Kirigami.ApplicationWindow {
                 enabled: !doc.busy
                 displayHint: Kirigami.DisplayHint.AlwaysHide
                 onTriggered: root.guard(() => doc.openClipboard())
+            },
+            Kirigami.Action {
+                id: metadataAction
+                text: i18nc("@action:button", "Metadata…")
+                icon.name: "documentinfo"
+                tooltip: i18nc("@info:tooltip", "Choose what the saved file says about itself")
+                enabled: doc.loaded && !doc.busy
+                displayHint: Kirigami.DisplayHint.AlwaysHide
+                onTriggered: metadataDialog.open()
             },
             Kirigami.Action {
                 text: i18nc("@action:button", "About Obfuskate")

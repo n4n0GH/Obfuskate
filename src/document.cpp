@@ -21,6 +21,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QThread>
 #include <QTimer>
 #include <QXmlStreamReader>
@@ -103,7 +104,7 @@ void Document::setBusy(const QString &text, int done, int total)
     Q_EMIT busyChanged();
 }
 
-void Document::setContent(QList<Page> pages, const QUrl &source, const QString &fileName, bool isPdf, std::unique_ptr<QTemporaryDir> dir)
+void Document::setContent(QList<Page> pages, const QUrl &source, const QString &fileName, bool isPdf, std::unique_ptr<QTemporaryDir> dir, Metadata metadata)
 {
     m_pages = std::move(pages);
     m_dir = std::move(dir);
@@ -112,10 +113,12 @@ void Document::setContent(QList<Page> pages, const QUrl &source, const QString &
     m_isPdf = isPdf;
     m_ops.clear();
     m_redo.clear();
+    m_metadata = std::move(metadata);
     m_modified = false;
     m_cachePage = -1;
     m_cache = QImage();
     Q_EMIT contentChanged();
+    Q_EMIT metadataChanged();
     Q_EMIT historyChanged();
     Q_EMIT pageEdited(0);
 }
@@ -144,12 +147,14 @@ void Document::open(const QUrl &url)
     QImageReader reader(path);
     reader.setAutoTransform(true); // honour the rotation stored by cameras
     reader.setDecideFormatFromContent(true);
-    const QImage image = reader.read();
+    QImage image = reader.read();
     if (image.isNull()) {
         Q_EMIT failed(i18n("“%1” is not an image or PDF document that can be opened here.", info.fileName()));
         return;
     }
-    setContent({Page{image, QString(), image.size()}}, url, info.fileName(), false, nullptr);
+    Metadata metadata;
+    metadata.readPicture(path, image);
+    setContent({Page{image, QString(), image.size()}}, url, info.fileName(), false, nullptr, std::move(metadata));
 }
 
 void Document::openPdf(const QString &path)
@@ -224,7 +229,9 @@ void Document::pdfRendered(const QString &path, bool ok)
         }
         return;
     }
-    setContent(std::move(pages), QUrl::fromLocalFile(path), name, true, std::move(m_pendingDir));
+    Metadata metadata;
+    metadata.readPdf(path);
+    setContent(std::move(pages), QUrl::fromLocalFile(path), name, true, std::move(m_pendingDir), std::move(metadata));
 }
 
 bool Document::clipboardHasImage() const
@@ -237,9 +244,11 @@ void Document::openClipboard()
 {
     const QMimeData *mime = QGuiApplication::clipboard()->mimeData();
     if (mime && mime->hasImage()) {
-        const QImage image = QGuiApplication::clipboard()->image();
+        QImage image = QGuiApplication::clipboard()->image();
         if (!image.isNull()) {
-            setContent({Page{image, QString(), image.size()}}, QUrl(), i18nc("Name of a picture pasted from the clipboard", "Pasted image"), false, nullptr);
+            Metadata metadata;
+            metadata.readPicture(QString(), image);
+            setContent({Page{image, QString(), image.size()}}, QUrl(), i18nc("Name of a picture pasted from the clipboard", "Pasted image"), false, nullptr, std::move(metadata));
             return;
         }
     }
@@ -356,6 +365,38 @@ QImage Document::composed(int page)
     return m_cache;
 }
 
+QVariantList Document::metadata() const
+{
+    QVariantList list;
+    for (const Metadata::Entry &entry : m_metadata.entries()) {
+        list.append(QVariantMap{
+            {u"group"_s, entry.group},
+            {u"label"_s, entry.label},
+            {u"value"_s, entry.value},
+            {u"editable"_s, entry.editable},
+            {u"kept"_s, entry.kept},
+        });
+    }
+    return list;
+}
+
+void Document::setMetadata(const QVariantList &entries)
+{
+    if (busy() || entries.size() != m_metadata.entries().size()) {
+        return;
+    }
+    bool changed = false;
+    for (int index = 0; index < entries.size(); ++index) {
+        const QVariantMap entry = entries[index].toMap();
+        changed = m_metadata.set(index, entry.value(u"kept"_s).toBool(), entry.value(u"value"_s).toString()) || changed;
+    }
+    if (changed) {
+        m_modified = true;
+        Q_EMIT metadataChanged();
+        Q_EMIT historyChanged();
+    }
+}
+
 QUrl Document::suggestedSaveUrl() const
 {
     QString folder = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation);
@@ -424,7 +465,8 @@ void Document::save(const QUrl &url, int currentPage, bool searchable)
         return;
     }
 
-    QImage image = render(qBound(0, currentPage, m_pages.size() - 1));
+    // Qt copies the text a picture file carries into the file it writes; none of that here
+    QImage image = Metadata::withoutText(render(qBound(0, currentPage, m_pages.size() - 1)));
     if (suffix == "jpg"_L1 || suffix == "jpeg"_L1 || suffix == "bmp"_L1) {
         // No transparency in these formats; put the picture on white like viewers do
         QImage flat(image.size(), QImage::Format_RGB32);
@@ -432,7 +474,11 @@ void Document::save(const QUrl &url, int currentPage, bool searchable)
         QPainter(&flat).drawImage(0, 0, image);
         image = flat;
     }
-    QImageWriter writer(m_saveFile.get(), suffix.toLatin1());
+    // Written to memory first: the metadata that is kept goes into the finished file
+    QByteArray file;
+    QBuffer buffer(&file);
+    buffer.open(QIODevice::WriteOnly);
+    QImageWriter writer(&buffer, suffix.toLatin1());
     if (suffix == "jpg"_L1 || suffix == "jpeg"_L1 || suffix == "webp"_L1) {
         writer.setQuality(92);
     }
@@ -442,7 +488,24 @@ void Document::save(const QUrl &url, int currentPage, bool searchable)
         Q_EMIT failed(i18n("Files ending in “.%1” cannot be written. Use a name ending in .png, .jpg, .webp, or .pdf.", suffix));
         return;
     }
-    finishSave(writer.write(image));
+    if (!m_isPdf) {
+        const QMap<QString, QString> text = m_metadata.pictureText();
+        for (auto entry = text.cbegin(); entry != text.cend(); ++entry) {
+            image.setText(entry.key(), entry.value());
+        }
+    }
+    bool ok = writer.write(image);
+    buffer.close();
+    if (ok && !m_isPdf && !m_metadata.writeToPicture(file, suffix)) {
+        const QString name = QFileInfo(path).fileName();
+        m_saveFile->cancelWriting();
+        m_saveFile.reset();
+        Q_EMIT busyChanged(); // no longer saving
+        Q_EMIT failed(i18n("The metadata that is to be kept could not be written into “%1”, so the file was not saved. Keep fewer entries under Metadata, or use a name ending in .png or .jpg.", name));
+        return;
+    }
+    ok = ok && m_saveFile->write(file) == file.size();
+    finishSave(ok);
 }
 
 bool Document::textRecognitionAvailable()
@@ -665,9 +728,14 @@ QList<Document::Word> Document::parseRecognizedText(const QByteArray &hocr, int 
 
 void Document::startPdf()
 {
+    m_pdfFile = std::make_unique<QTemporaryFile>();
+    if (!m_pdfFile->open()) {
+        abandonSave();
+        Q_EMIT failed(i18n("There is no room for temporary files. Free some disk space and try again."));
+        return;
+    }
     // One page per turn of the event loop, so the window stays responsive
-    m_pdf = std::make_unique<QPdfWriter>(m_saveFile.get());
-    m_pdf->setCreator(u"Obfuskate"_s);
+    m_pdf = std::make_unique<QPdfWriter>(m_pdfFile.get());
     m_savePage = 0;
     setBusy(i18n("Saving document…"), 0, m_pages.size());
     QTimer::singleShot(0, this, &Document::savePdfStep);
@@ -734,6 +802,10 @@ void Document::savePdfStep()
         m_pdfPainter.reset();
         m_pdf.reset();
         m_words.clear();
+        // What Qt says about the document is replaced by the metadata that is kept, if any
+        const QByteArray information = m_isPdf ? m_metadata.pdfInformation() : QByteArray();
+        ok = ok && m_pdfFile->flush() && Metadata::rewritePdf(*m_pdfFile, *m_saveFile, information);
+        m_pdfFile.reset();
         setBusy(QString());
         finishSave(ok);
         return;
@@ -757,6 +829,7 @@ void Document::abandonSave()
     }
     m_pdfPainter.reset();
     m_pdf.reset();
+    m_pdfFile.reset();
     m_words.clear();
     m_saveFile->cancelWriting();
     m_saveFile.reset();

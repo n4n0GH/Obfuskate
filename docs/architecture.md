@@ -5,11 +5,12 @@ SPDX-License-Identifier: CC0-1.0
 
 # Architecture
 
-Three parts, each in one place:
+Four parts, each in one place:
 
 | Part | Where | What it is |
 | --- | --- | --- |
 | `Document` | `src/document.*` | The file being censored. Knows nothing about the screen. |
+| `Metadata` | `src/metadata.*` | What the file says about itself, and how the part that is kept gets into a saved file. Used by `Document` only. |
 | `PageView` | `src/pageview.*` | A Qt Quick item that paints one page of a `Document`. |
 | Interface | `src/qml/Main.qml` | Everything the user sees. Creates the `Document` and tells it what to do. |
 
@@ -100,8 +101,12 @@ pixels.
   Pages from a PDF document are written at the 200 dpi they were read at;
   an image saved as PDF is taken to be 96 dpi.
 
-Both go through `QSaveFile`: the file appears under its name only once it is
-complete, so a failure never leaves half a file behind or damages a file
+Neither is written straight into the file. A picture is written into memory
+and a PDF document into a temporary file, and from there into the file with
+the metadata that is to be kept; see [Metadata](#metadata).
+
+Both end up in a `QSaveFile`: the file appears under its name only once it
+is complete, so a failure never leaves half a file behind or damages a file
 being replaced.
 
 Because a PDF document is written from pictures alone, nothing of the
@@ -180,6 +185,91 @@ whether there is something to cancel, which is the case while a PDF document
 is read or written. A picture is written in one go, and opening a document
 cannot be cancelled.
 
+## Metadata
+
+A `Document` has one `Metadata`. It lists what the opened file says about
+itself, as entries with a group, a label, a value, whether the value can be
+changed as text, and whether the entry is *kept*. The interface reads them
+as the `metadata` property and hands the user's choices back with
+`setMetadata()`.
+
+The rule: **an entry is written only if it is kept, and none is kept until
+the user says so.** A file saved without any choice carries nothing.
+
+The pixels must not bring metadata along on their own. Qt copies the text a
+picture file carries, the comment of a PNG file for one, into every file it
+writes from that picture. `Metadata::withoutText()` moves the pixels into a
+picture without any; that is done when a picture is opened, after its text
+has been listed, and again before one is written.
+
+### Pictures
+
+[exiv2](https://exiv2.org/) reads the Exif, IPTC and XMP entries of a
+picture when it is opened. They are held for as long as the document is, so
+saving does not depend on the opened file still being there.
+
+Not everything that is read is listed, and what is not listed cannot be
+kept:
+
+- Of Exif only the entries about the picture, the camera and the place.
+  The notes of camera makers and the second picture a file may describe,
+  its preview, are left out.
+- Entries that describe how the file is built: sizes, offsets, compression,
+  orientation. `QImageReader` has already turned the picture the right way
+  up, and the copy is built differently.
+- Any entry with "thumbnail" or "preview" in its name, and any longer than
+  2,000 bytes. The second is the one that counts: whatever else an entry
+  may be called, a picture does not fit into it.
+
+That a preview of the uncensored picture never reaches the copy is the one
+thing here that must not go wrong, which is why the list is drawn up from
+what is known to be harmless rather than from what is known to be not.
+
+The entries of an XMP structure, and an IPTC field that is there several
+times as keywords are, are each shown as one entry.
+
+When a picture is saved, `QImageWriter` writes it into memory, with the
+kept entries under *Text* set on the picture. `writeToPicture()` then
+collects the kept entries, an unchanged one exactly as it was read, which
+keeps numbers exact, and a changed one made from its text, and has exiv2
+put them into the finished file, still in memory. If that fails, the save
+fails with a message: a file is not saved without what was to be kept.
+
+exiv2 is linked as a library, unlike the tools used for PDF documents: its
+entries have types and structure that would not survive being passed
+between processes as text, and they are held from opening to saving.
+
+### PDF documents
+
+`readPdf()` runs `pdfinfo -custom -rawdates` (from Poppler, like
+`pdftoppm`), which prints the information dictionary of the document, one
+entry per line. Dates are shown in a readable form; the form they were
+stored in is remembered, so that a date that is not changed goes back
+exactly as it was.
+
+`QPdfWriter` cannot be told what a document says about itself. It always
+writes the version of Qt and the time, in two places: the information
+dictionary and an XMP packet. So it writes into a temporary file, and
+`Metadata::rewritePdf()` copies that into the `QSaveFile` object by object:
+
+- the information dictionary is replaced by the kept entries, or left out
+  when there are none,
+- the XMP packet is left out, and so is the reference to it in the
+  document's catalogue,
+- the table at the end, which says where each object starts, is written
+  anew.
+
+This relies on the plain layout `QPdfWriter` produces. Where
+`rewritePdf()` finds something it does not expect, it fails and with it
+the save, rather than guess.
+
+### Between kinds of files
+
+Entries are written into the kind of file they came from: those of a
+picture into a picture, those of a PDF document into a PDF document. A page
+of a PDF document saved as a picture, and a picture saved as a PDF
+document, carry none.
+
 ## What the interface is told
 
 `Document` reports through properties and these signals.
@@ -189,6 +279,7 @@ cannot be cancelled.
 | `contentChanged` | Another file was opened: pages, name and kind changed |
 | `historyChanged` | `modified`, `canUndo` or `canRedo` changed |
 | `busyChanged` | Reading or writing started, progressed or ended |
+| `metadataChanged` | Another file was opened, or other entries are kept |
 | `pageEdited(page)` | The pixels of a page changed; views show that page |
 | `failed(message)` | Something went wrong; the message is ready to be shown |
 | `saved(fileName)` | The file was written |

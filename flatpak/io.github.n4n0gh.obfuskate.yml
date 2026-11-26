@@ -44,8 +44,9 @@ modules:
         url: https://poppler.freedesktop.org/poppler-data-0.4.12.tar.gz
         sha256: c835b640a40ce357e1b83666aabd95edffa24ddddd49b8daff63adb851cdab74
 
-  # Provides pdftoppm, which turns the pages of PDF documents into pictures.
-  # The runtime has no Poppler. Only the library and that one tool are built.
+  # Provides pdftoppm, which turns the pages of PDF documents into pictures,
+  # and pdfinfo, which lists their metadata. The runtime has no Poppler. Only
+  # the library and the tools are built, and the other tools removed.
   - name: poppler
     buildsystem: cmake-ninja
     config-opts:
@@ -74,7 +75,6 @@ modules:
       - /bin/pdfdetach
       - /bin/pdffonts
       - /bin/pdfimages
-      - /bin/pdfinfo
       - /bin/pdfseparate
       - /bin/pdfsig
       - /bin/pdftocairo
@@ -143,6 +143,25 @@ modules:
       - type: file
         url: https://github.com/tesseract-ocr/tessdata_fast/raw/4.1.0/por.traineddata
         sha256: c4932b937207a9514b7514d518b931a99938c02a28a5a5a553f8599ed58b7deb
+
+  # Reads the metadata of pictures and writes the entries that are kept into
+  # the censored copy. The runtime has no exiv2. Only the library is built.
+  - name: exiv2
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DEXIV2_BUILD_EXIV2_COMMAND=OFF
+      - -DEXIV2_BUILD_SAMPLES=OFF
+      - -DEXIV2_BUILD_UNIT_TESTS=OFF
+      - -DEXIV2_ENABLE_INIH=OFF
+      - -DEXIV2_ENABLE_BROTLI=OFF
+      - -DEXIV2_ENABLE_VIDEO=OFF
+      - -DEXIV2_ENABLE_NLS=OFF
+    sources:
+      - type: archive
+        url: https://github.com/Exiv2/exiv2/archive/refs/tags/v0.28.9.tar.gz
+        sha256: 700b76b97695b2fab4ef8c79619c68ae57d09e0c130724791cafbd39e0eb4aef
 
   - name: obfuskate
     buildsystem: cmake-ninja

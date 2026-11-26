@@ -15,7 +15,7 @@ lists the rules that shaped it.
 | Where | What | How |
 | --- | --- | --- |
 | Header, leading end | Open…, Save As…, Copy, Undo, Redo | A `Kirigami.ActionToolBar` as the page's `titleDelegate`, in place of a title |
-| Header, trailing end | Black Bar, Blur; Paste and About in the ⋮ menu | The page's `actions` |
+| Header, trailing end | Black Bar, Blur; Paste, Metadata… and About in the ⋮ menu | The page's `actions` |
 | Below the header | Error messages | A `Kirigami.InlineMessage` as the page's `header` |
 | Middle | The picture | `viewport`: a `PageView`, a `MouseArea` and two scroll bars |
 | Middle, nothing open | "Open an image or PDF document to censor" | `Kirigami.PlaceholderMessage` with Open… as its button |
@@ -90,6 +90,22 @@ The answer is not remembered: the difference matters for what is shared, so
 it is asked for each file. **Cancel** under the progress bar also forgets a
 pending action, so a window that was closing stays open with its changes.
 
+### Metadata
+
+**Metadata…** opens `metadataDialog`, a `Kirigami.Dialog` around a list.
+The dialog does not work on the document. When it opens, the entries of
+`Document.metadata` are copied into a `ListModel`, the draft, and every
+switch and text field changes the draft. **OK** hands the draft to
+`Document.setMetadata()`; **Cancel**, Esc and the close button drop it.
+
+Each row is a check box carrying the label, and either a text field or, for
+a value that is not text, a label. Typing into a field switches its entry
+on and emptying it switches it off, so an entry the file does not have is
+kept simply by filling it in; its check box is disabled until then. The
+rows are grouped by the `group` of the entries, with the list's sections.
+**Keep All** and **Remove All** sit above the list, with the sentence that
+says what the switches mean and which files the entries are written into.
+
 ## The viewport
 
 `viewport` computes the geometry and hands `PageView` two values: the zoom and
@@ -128,11 +144,13 @@ From the design guide, the ones that decided something here:
   input before anything happens end in "…".
 - **Feedback uses the lightest channel that works**: nothing when the result
   is visible, a passive notification for "Copied to clipboard" and "Saved
-  as …", an inline message for errors, a dialog only for unsaved changes
-  and for the kind of PDF document to save.
+  as …", an inline message for errors, a dialog only for unsaved changes,
+  for the kind of PDF document to save and for the metadata.
 - **Error messages** say what happened and what to do, in plain words.
-- **The dialog** has a verb in its title, names the file, offers Cancel, and
-  labels its buttons with what they do.
+- **A dialog that asks a question** has a verb in its title, names the file,
+  offers Cancel, and labels its buttons with what they do. The Metadata
+  dialog is a form instead: it is named like the menu entry that opens it
+  and closes with OK or Cancel.
 - **An empty window explains itself** and offers the next step.
 - **Anything longer than a second shows progress**, with numbers when they
   are known ("Page 3 of 12").

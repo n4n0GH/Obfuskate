@@ -8,18 +8,19 @@ SPDX-License-Identifier: CC0-1.0
 ## Building
 
 Needed: a C++20 compiler, CMake, Ninja, Qt 6.6 or later (Quick, Quick
-Controls 2, Widgets), and KDE Frameworks 6.8 or later (extra-cmake-modules,
-Kirigami, KI18n, KCoreAddons). At run time: the Breeze style for Qt Quick
-(`qqc2-desktop-style`), `pdftoppm` from Poppler for PDF documents, and
-`tesseract` with the data for at least one language for PDF documents with
-text.
+Controls 2, Widgets), KDE Frameworks 6.8 or later (extra-cmake-modules,
+Kirigami, KI18n, KCoreAddons), and exiv2 0.28 or later for the metadata of
+pictures. At run time: the Breeze style for Qt Quick
+(`qqc2-desktop-style`), `pdftoppm` and `pdfinfo` from Poppler for PDF
+documents and their metadata, and `tesseract` with the data for at least
+one language for PDF documents with text.
 
 On openSUSE Tumbleweed the development packages are `qt6-base-devel`,
 `qt6-declarative-devel`, `qt6-quickcontrols2-devel`, `qt6-widgets-devel`,
-`kf6-extra-cmake-modules`, `kf6-kirigami-devel`, `kf6-ki18n-devel` and
-`kf6-kcoreaddons-devel`; `pdftoppm` is in `poppler-tools`, `tesseract` in
-`tesseract-ocr`, and its languages in packages named
-`tesseract-ocr-traineddata-…`.
+`kf6-extra-cmake-modules`, `kf6-kirigami-devel`, `kf6-ki18n-devel`,
+`kf6-kcoreaddons-devel` and `libexiv2-devel`; `pdftoppm` and `pdfinfo` are
+in `poppler-tools`, `tesseract` in `tesseract-ocr`, and its languages in
+packages named `tesseract-ocr-traineddata-…`.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_INSTALL_PREFIX=$HOME/.local
@@ -43,8 +44,10 @@ It comes from KDE's CMake settings and is harmless.
 `flatpak/io.github.n4n0gh.obfuskate.yml` builds Obfuskate on the KDE runtime.
 The runtime has no Poppler, so the manifest builds it first, with everything
 but the library and the command line tools turned off, and removes all tools
-except `pdftoppm`. `poppler-data` is included for documents in Chinese,
-Japanese and Korean.
+except `pdftoppm` and `pdfinfo`. `poppler-data` is included for documents in
+Chinese, Japanese and Korean.
+
+exiv2 is built as the library alone, for the metadata of pictures.
 
 Tesseract and Leptonica, which it reads pictures with, are built the same
 way for PDF documents with text. The `tessdata` module lists the languages
@@ -86,6 +89,17 @@ checked against:
   and a file that was to be replaced is unchanged.
 - With `tesseract` not installed: saving a PDF document does not ask and
   writes pictures.
+- A photo from a camera or a phone, a PNG file with a comment, and a PDF
+  document with a title and an author, each saved without opening
+  **Metadata…**: `exiftool` and `pdfinfo` find nothing of the original in
+  the copy, and for the PDF document no producer and no date either.
+- The same three with entries switched on and one changed: the copy has
+  exactly those, with the changed text. A photo never comes out with a
+  thumbnail or an orientation, whatever is switched on.
+- A saved PDF document opens in Okular and passes
+  `gs -q -dNOPAUSE -dBATCH -sDEVICE=nullpage` without a message.
+- **Cancel** in the Metadata dialog changes nothing; **OK** with a change
+  makes closing the window ask.
 - A file that cannot be opened shows a message and leaves the open document
   alone.
 - Closing with unsaved changes asks; all three answers do what they say.

@@ -90,17 +90,71 @@ question is not asked and PDF documents are saved as pictures.
 
 Closing the window or opening another file with unsaved changes asks first.
 
+## Metadata
+
+Files say things about themselves besides what they show: a photo which
+camera took it, when and where; a PDF document its title, its author and the
+program it was written in.
+
+**None of this is written into the censored copy** unless it is asked for.
+**Metadata…** in the ⋮ menu lists what the opened file has, and each entry
+has a switch:
+
+- An entry that is switched on is written into the copy. **Keep All** and
+  **Remove All** switch every entry at once.
+- The text of an entry can be changed before it is written. Typing into an
+  entry switches it on; emptying it switches it off.
+- Entries that are not text, such as an exposure time or a position, are
+  kept as they are or not at all.
+- Title, author, subject and keywords of a PDF document, and description,
+  author and copyright of a picture, are always listed, so that they can be
+  filled in where the file has none. Several keywords are separated by
+  commas.
+- The dates of a PDF document are written like `2024-05-01T10:00:00+02:00`.
+
+**OK** takes the choices over, and the next **Save As…** writes them.
+**Cancel** leaves them as they were. A changed choice counts as an unsaved
+change; **Undo** does not take it back.
+
+What can be written depends on the file that is saved:
+
+| Opened | Saved as | Entries that are written |
+| --- | --- | --- |
+| Picture | `.png`, `.jpg`, `.webp`, `.tif` | Those switched on. The entries under *Text*, which are a matter of the picture file itself, such as the comment of a PNG file, only in `.png` and `.jpg`; press information (IPTC) not in `.webp` |
+| Picture | `.bmp`, `.pdf` | None |
+| PDF document | `.pdf` | Those switched on |
+| PDF document | A picture of a page | None |
+
+**Copy** never puts metadata on the clipboard.
+
+Some things are not listed and so never written, whatever is switched on:
+
+- Small copies of the picture that cameras and editing programs embed as
+  previews. They would show what was covered.
+- The notes camera makers add in formats of their own, which can hold more
+  such copies and serial numbers.
+- Entries that describe how the opened file is built, such as its size in
+  pixels, its compression and which way up it is. They would not be true of
+  the copy.
+- Entries longer than 2,000 characters.
+
+A PDF document saved with nothing switched on says nothing about itself at
+all: not what it was made from, not that Obfuskate wrote it, and not when.
+
 ## What a censored file protects
 
-Obfuskate changes pixels, and writes nothing else of the original.
+Obfuskate changes pixels, and writes nothing else of the original unless it
+is asked to.
 
 - **Images**: the covered pixels are replaced. Metadata of the original, such
-  as the place a photo was taken, is not copied into the new file.
+  as the place a photo was taken, is not copied into the new file, except
+  for the entries switched on under [Metadata](#metadata).
 - **PDF documents**: every page is turned into a picture, the bars are drawn
   into the picture, and a new document is made of the pictures alone. The
-  text, fonts, comments, form fields, hidden layers and metadata of the
-  original are not carried over. Nothing can be selected, copied or searched
-  for in the result, under a bar or anywhere else.
+  text, fonts, comments, form fields and hidden layers of the original are
+  not carried over, and of its metadata only the entries switched on under
+  [Metadata](#metadata). Nothing can be selected, copied or searched for in
+  the result, under a bar or anywhere else.
 - **PDF documents saved with text**: the same, and then the text is read from
   those finished pictures, the way a person would read a printout. The text
   of the original is not used for it. The censored areas are blanked before
@@ -117,6 +171,9 @@ What remains to watch for:
 - **Only what is covered is hidden.** A line half covered can still be read,
   and so can the same detail where it appears again on another page.
 - **The file name** of the copy contains the name of the original.
+- **Metadata that is kept is in the copy**, whatever the picture hides. A
+  name under a black bar is still in the file if the author entry with the
+  same name is switched on.
 - **Blur is weaker than a bar**, as described above.
 
 ## Keyboard and mouse

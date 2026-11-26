@@ -8,7 +8,10 @@
 #include <QSize>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
+
+#include "metadata.h"
 
 #include <memory>
 
@@ -17,6 +20,7 @@ class QPdfWriter;
 class QProcess;
 class QSaveFile;
 class QTemporaryDir;
+class QTemporaryFile;
 
 /**
  * The image or PDF being censored.
@@ -28,6 +32,9 @@ class QTemporaryDir;
  *
  * A saved PDF document can be made searchable: the text is then read back
  * from the censored pictures, never taken from the original.
+ *
+ * What the opened file says about itself, its metadata, is listed but not
+ * written into the saved file, except for the entries marked as kept.
  */
 class Document : public QObject
 {
@@ -46,6 +53,7 @@ class Document : public QObject
     Q_PROPERTY(int busyDone READ busyDone NOTIFY busyChanged)
     Q_PROPERTY(int busyTotal READ busyTotal NOTIFY busyChanged)
     Q_PROPERTY(bool saving READ saving NOTIFY busyChanged)
+    Q_PROPERTY(QVariantList metadata READ metadata NOTIFY metadataChanged)
 
 public:
     enum Tool {
@@ -92,6 +100,12 @@ public:
     /// Whether text can be read from pages here, so that a searchable PDF can be offered
     Q_INVOKABLE bool textRecognitionAvailable();
 
+    /// The metadata of the opened file, an object per entry: the "group" it is listed under, its
+    /// "label" and "value", whether its value is "editable", and whether it is "kept" in a saved file
+    QVariantList metadata() const;
+    /// Takes "kept" and "value" for every entry, in the order of metadata()
+    Q_INVOKABLE void setMetadata(const QVariantList &entries);
+
     QSize pageSize(int page) const;
     /// The page with all its operations applied
     QImage composed(int page);
@@ -100,6 +114,7 @@ Q_SIGNALS:
     void contentChanged();
     void historyChanged();
     void busyChanged();
+    void metadataChanged();
     /// The pixels of @p page changed; views showing another page should switch to it
     void pageEdited(int page);
     void failed(const QString &message);
@@ -125,7 +140,7 @@ private:
     };
 
     void setBusy(const QString &text, int done = 0, int total = 0);
-    void setContent(QList<Page> pages, const QUrl &source, const QString &fileName, bool isPdf, std::unique_ptr<QTemporaryDir> dir);
+    void setContent(QList<Page> pages, const QUrl &source, const QString &fileName, bool isPdf, std::unique_ptr<QTemporaryDir> dir, Metadata metadata);
     void openPdf(const QString &path);
     void pdfRendered(const QString &path, bool ok);
     QImage render(int page) const;
@@ -150,6 +165,7 @@ private:
 
     QList<Operation> m_ops;
     QList<Operation> m_redo;
+    Metadata m_metadata;
 
     int m_cachePage = -1;
     QImage m_cache;
@@ -162,6 +178,8 @@ private:
     std::unique_ptr<QTemporaryDir> m_pendingDir;
 
     std::unique_ptr<QSaveFile> m_saveFile;
+    // QPdfWriter writes here; the document goes on into m_saveFile with the metadata that is kept
+    std::unique_ptr<QTemporaryFile> m_pdfFile;
     std::unique_ptr<QPdfWriter> m_pdf;
     std::unique_ptr<QPainter> m_pdfPainter;
     int m_savePage = 0;
