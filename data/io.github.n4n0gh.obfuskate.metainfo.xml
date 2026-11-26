@@ -35,6 +35,12 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.0" date="2026-11-26">
+      <description>
+        <p>“Metadata…” in the menu lists what the opened file says about itself, such as its author, the camera and the place a photo was taken. None of it is written into the censored copy, except for the entries that are switched on there, and their text can be changed first.</p>
+        <p>The text fields of PNG files are no longer copied into the saved file, and a saved PDF document no longer says what it was written with and when.</p>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-11-26">
       <description>
         <p>Saving a PDF document now asks whether to save it as pictures alone or with its text, in place of the option in the menu. Saving a PDF document can be cancelled while its text is read and while it is written.</p>
