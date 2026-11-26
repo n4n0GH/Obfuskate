@@ -34,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.1" date="2026-11-26">
+      <description>
+        <p>Saving a PDF document now asks whether to save it as pictures alone or with its text, in place of the option in the menu. Saving a PDF document can be cancelled while its text is read and while it is written.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-26">
       <description>
         <p>Saved PDF documents can be made searchable. With “Make Saved PDF Searchable” switched on in the menu, the text that is still visible on the censored pages is read and added to the saved document, so that it can be searched and its text selected. Nothing is read from under a bar or a blurred area.</p>
