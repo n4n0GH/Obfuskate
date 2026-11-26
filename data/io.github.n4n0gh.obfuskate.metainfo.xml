@@ -12,6 +12,7 @@
       <li>Opens images, screenshots from the clipboard, and PDF documents</li>
       <li>Saves a censored copy and never changes the original file</li>
       <li>Saves PDF pages as flat pictures, so no text survives under a bar</li>
+      <li>Can make the saved PDF searchable again by reading the text that is still visible</li>
       <li>Available from the context menu of the Dolphin file manager</li>
     </ul>
   </description>
@@ -33,6 +34,11 @@
   </screenshots>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-11-26">
+      <description>
+        <p>Saved PDF documents can be made searchable. With “Make Saved PDF Searchable” switched on in the menu, the text that is still visible on the censored pages is read and added to the saved document, so that it can be searched and its text selected. Nothing is read from under a bar or a blurred area.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-12"/>
   </releases>
 </component>
